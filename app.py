@@ -7,22 +7,22 @@ from PIL import Image, ImageOps
 MAX_BYTES = 100 * 1024
 MIN_QUALITY = 68
 
-st.set_page_config(page_title="Görsel Küçültücü", page_icon="🖼️", layout="centered")
+st.set_page_config(page_title="Image Resizer & Square Formatter", page_icon="🖼️", layout="centered")
 
-st.title("🖼️ Görsel Küçültücü & Kare Düzenleyici")
-st.write("Görsellerinizi sürükleyip bırakın; otomatik olarak **kare (1:1)** formatına getirilsin ve **100 KB** sınırının altına düşürülsün.")
+st.title("🖼️ Image Resizer & Square Formatter")
+st.write("Drag and drop your images below; they will automatically be converted to a **square (1:1)** format and compressed under **100 KB**.")
 
-with st.expander("⚙️ Ayarlar (İsteğe Bağlı)", expanded=False):
+with st.expander("⚙️ Settings (Optional)", expanded=False):
     col1, col2 = st.columns(2)
     with col1:
         square_mode = st.radio(
-            "Kare yapma yöntemi:",
+            "Squaring method:",
             options=["pad", "crop"],
-            format_func=lambda x: "Beyaz arka planla tamamla (Kesmeden)" if x == "pad" else "Ortadan kırp (Center Crop)",
+            format_func=lambda x: "Fit with white background (No cropping)" if x == "pad" else "Center Crop",
             index=0,
         )
     with col2:
-        max_kb = st.number_input("Maksimum dosya boyutu (KB):", min_value=20, max_value=1000, value=100, step=10)
+        max_kb = st.number_input("Maximum file size (KB):", min_value=20, max_value=1000, value=100, step=10)
 
 max_bytes_limit = int(max_kb * 1024)
 
@@ -106,17 +106,17 @@ def process_image(img: Image.Image, ext: str, max_bytes: int, mode: str) -> tupl
 
 
 uploaded_files = st.file_uploader(
-    "Görselleri seçin veya buraya sürükleyin",
+    "Select images or drag and drop them here",
     type=["jpg", "jpeg", "png", "webp"],
     accept_multiple_files=True,
 )
 
 if uploaded_files:
-    if st.button("Görselleri İşle", type="primary", use_container_width=True):
+    if st.button("Process Images", type="primary", use_container_width=True):
         zip_buffer = BytesIO()
         results = []
 
-        with st.spinner("Görseller işleniyor..."):
+        with st.spinner("Processing images..."):
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
                 for uploaded in uploaded_files:
                     ext = Path(uploaded.name).suffix.lower()
@@ -125,12 +125,12 @@ if uploaded_files:
                     zf.writestr(uploaded.name, out_bytes)
                     results.append((uploaded.name, len(out_bytes) / 1024, w, h, out_bytes))
 
-        st.success(f"{len(results)} görsel başarıyla hazırlandı!")
+        st.success(f"{len(results)} image(s) successfully processed!")
 
         st.download_button(
-            label="📦 Tümünü ZIP Olarak İndir",
+            label="📦 Download All as ZIP",
             data=zip_buffer.getvalue(),
-            file_name="kucultulmus_gorseller.zip",
+            file_name="resized_images.zip",
             mime="application/zip",
             use_container_width=True,
         )
@@ -144,7 +144,7 @@ if uploaded_files:
                 st.markdown(f"**{name}**\n\n`{kb:.1f} KB` • `{w}x{h} px`")
             with c3:
                 st.download_button(
-                    label="İndir",
+                    label="Download",
                     data=data,
                     file_name=name,
                     key=f"dl_{name}",
