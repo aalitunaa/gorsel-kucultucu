@@ -4,19 +4,26 @@ from pathlib import Path
 import streamlit as st
 from PIL import Image, ImageOps
 
-MAX_BYTES = 100 * 1024
 MIN_QUALITY = 68
 
-st.set_page_config(page_title="Image Resizer & Square Formatter", page_icon="🖼️", layout="centered")
+st.set_page_config(page_title="Image Resizer & Formatter", page_icon="🖼️", layout="centered")
 
-st.title("🖼️ Image Resizer & Square Formatter")
-st.write("Drag and drop your images below; they will automatically be converted to a **square (1:1)** format and compressed under **100 KB**.")
+st.title("🖼️ Image Resizer & Formatter")
+st.write("Drag and drop your images below; they will automatically be formatted to your chosen aspect ratio and compressed under **100 KB**.")
+
+# Output format selection directly visible on the main page
+output_format = st.radio(
+    "Select output format:",
+    options=["square", "16:9"],
+    format_func=lambda x: "Square (1:1)" if x == "square" else "Landscape (16:9)",
+    horizontal=True,
+)
 
 with st.expander("⚙️ Settings (Optional)", expanded=False):
     col1, col2 = st.columns(2)
     with col1:
-        square_mode = st.radio(
-            "Squaring method:",
+        fit_mode = st.radio(
+            "Fit method:",
             options=["pad", "crop"],
             format_func=lambda x: "Fit with white background (No cropping)" if x == "pad" else "Center Crop",
             index=0,
@@ -27,22 +34,37 @@ with st.expander("⚙️ Settings (Optional)", expanded=False):
 max_bytes_limit = int(max_kb * 1024)
 
 
-def make_square(img: Image.Image, mode: str = "pad") -> Image.Image:
+def fit_to_aspect(img: Image.Image, target_w: int, target_h: int, mode: str = "pad") -> Image.Image:
     w, h = img.size
-    if w == h:
-        return img
+    target_ratio = target_w / target_h
+    current_ratio = w / h
 
     if mode == "pad":
-        side = max(w, h)
+        if abs(current_ratio - target_ratio) < 0.001:
+            return img
+        if current_ratio > target_ratio:
+            new_w = w
+            new_h = int(round(w / target_ratio))
+        else:
+            new_h = h
+            new_w = int(round(h * target_ratio))
+
         bg_color = (255, 255, 255, 0) if "A" in img.mode else (255, 255, 255)
-        canvas = Image.new(img.mode, (side, side), bg_color)
-        canvas.paste(img, ((side - w) // 2, (side - h) // 2))
+        canvas = Image.new(img.mode, (new_w, new_h), bg_color)
+        canvas.paste(img, ((new_w - w) // 2, (new_h - h) // 2))
         return canvas
 
-    side = min(w, h)
-    left = (w - side) // 2
-    top = (h - side) // 2
-    return img.crop((left, top, left + side, top + side))
+    # Center crop to target aspect ratio
+    if abs(current_ratio - target_ratio) < 0.001:
+        return img
+    if current_ratio > target_ratio:
+        new_w = int(round(h * target_ratio))
+        left = (w - new_w) // 2
+        return img.crop((left, 0, left + new_w, h))
+    else:
+        new_h = int(round(w / target_ratio))
+        top = (h - new_h) // 2
+        return img.crop((0, top, w, top + new_h))
 
 
 def encode_image(img: Image.Image, ext: str, quality: int) -> bytes:
@@ -63,7 +85,7 @@ def encode_image(img: Image.Image, ext: str, quality: int) -> bytes:
     return buf.getvalue()
 
 
-def process_image(img: Image.Image, ext: str, max_bytes: int, mode: str) -> tuple[bytes, tuple[int, int]]:
+def process_image(img: Image.Image, ext: str, max_bytes: int, mode: str, fmt: str) -> tuple[bytes, tuple[int, int]]:
     img = ImageOps.exif_transpose(img)
 
     if ext in {".jpg", ".jpeg"} and img.mode in ("RGBA", "LA", "P"):
@@ -75,7 +97,10 @@ def process_image(img: Image.Image, ext: str, max_bytes: int, mode: str) -> tupl
     elif ext in {".jpg", ".jpeg"} and img.mode != "RGB":
         img = img.convert("RGB")
 
-    current = make_square(img, mode)
+    if fmt == "16:9":
+        current = fit_to_aspect(img, 16, 9, mode)
+    else:
+        current = fit_to_aspect(img, 1, 1, mode)
 
     while True:
         if ext in {".jpg", ".jpeg", ".webp"}:
@@ -98,11 +123,12 @@ def process_image(img: Image.Image, ext: str, max_bytes: int, mode: str) -> tupl
             if len(data) <= max_bytes:
                 return data, current.size
 
-        new_side = int(current.width * 0.90)
-        if new_side < 100:
+        new_w = int(current.width * 0.90)
+        new_h = int(current.height * 0.90)
+        if new_w < 100 or new_h < 100:
             return encode_image(current, ext, MIN_QUALITY), current.size
 
-        current = current.resize((new_side, new_side), Image.Resampling.LANCZOS)
+        current = current.resize((new_w, new_h), Image.Resampling.LANCZOS)
 
 
 uploaded_files = st.file_uploader(
@@ -121,7 +147,7 @@ if uploaded_files:
                 for uploaded in uploaded_files:
                     ext = Path(uploaded.name).suffix.lower()
                     with Image.open(uploaded) as img:
-                        out_bytes, (w, h) = process_image(img, ext, max_bytes_limit, square_mode)
+                        out_bytes, (w, h) = process_image(img, ext, max_bytes_limit, fit_mode, output_format)
                     zf.writestr(uploaded.name, out_bytes)
                     results.append((uploaded.name, len(out_bytes) / 1024, w, h, out_bytes))
 
