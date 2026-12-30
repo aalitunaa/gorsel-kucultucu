@@ -30,8 +30,21 @@ with st.expander("⚙️ Settings (Optional)", expanded=False):
         )
     with col2:
         max_kb = st.number_input("Maximum file size (KB):", min_value=20, max_value=1000, value=100, step=10)
+    add_suffix = st.checkbox(
+        "Append format & method suffix to filenames (e.g., _square1x1_fitwhitebg)",
+        value=True,
+    )
 
 max_bytes_limit = int(max_kb * 1024)
+
+
+def build_output_name(original_name: str, fmt: str, mode: str, use_suffix: bool) -> str:
+    if not use_suffix:
+        return original_name
+    p = Path(original_name)
+    fmt_tag = "square1x1" if fmt == "square" else "landscape16x9"
+    mode_tag = "fitwhitebg" if mode == "pad" else "centercrop"
+    return f"{p.stem}_{fmt_tag}_{mode_tag}{p.suffix}"
 
 
 def fit_to_aspect(img: Image.Image, target_w: int, target_h: int, mode: str = "pad") -> Image.Image:
@@ -146,10 +159,11 @@ if uploaded_files:
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
                 for uploaded in uploaded_files:
                     ext = Path(uploaded.name).suffix.lower()
+                    out_name = build_output_name(uploaded.name, output_format, fit_mode, add_suffix)
                     with Image.open(uploaded) as img:
                         out_bytes, (w, h) = process_image(img, ext, max_bytes_limit, fit_mode, output_format)
-                    zf.writestr(uploaded.name, out_bytes)
-                    results.append((uploaded.name, len(out_bytes) / 1024, w, h, out_bytes))
+                    zf.writestr(out_name, out_bytes)
+                    results.append((out_name, len(out_bytes) / 1024, w, h, out_bytes))
 
         st.success(f"{len(results)} image(s) successfully processed!")
 
